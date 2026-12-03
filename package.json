@@ -1,0 +1,1 @@
+{"description":"双 Agent 知乎深潜助手 — 知乎黑客松 S3，AI×知识与探索赛道","license":"MIT","name":"zhihu-deep-dive","scripts":{"start":"node serve.js"},"type":"module","version":"0.1.0"}

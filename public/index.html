@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>双 Agent 知乎深潜助手</title>
+<style>
+  :root { --bg:#f7f5ef; --card:#fff; --ink:#1f2937; --muted:#6b7280; --blue:#0f6fff; --orange:#f07300; --line:#e5e7eb; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.7 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif; }
+  .wrap { max-width:860px; margin:0 auto; padding:28px 18px 60px; }
+  h1 { font-size:26px; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 18px; }
+  .tag { display:inline-block; font-size:12px; border:1px solid var(--line); border-radius:99px; padding:1px 10px; margin-right:6px; color:var(--muted); background:#fff; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; margin-bottom:14px; }
+  .row { display:flex; gap:8px; }
+  input[type=text] { flex:1; font:inherit; padding:10px 12px; border:1px solid var(--line); border-radius:8px; }
+  button { font:inherit; background:var(--blue); color:#fff; border:0; border-radius:8px; padding:10px 18px; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  .chip { display:inline-block; margin:4px 6px 0 0; padding:4px 12px; border:1px solid var(--line); border-radius:99px; background:#fff; cursor:pointer; font-size:13px; }
+  .chip:hover { border-color:var(--blue); color:var(--blue); }
+  .agents { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .agent h3 { margin:0 0 4px; font-size:15px; }
+  .agent.explorer h3 { color:var(--orange); }
+  .agent.synth h3 { color:var(--blue); }
+  .agent p { margin:0; color:var(--muted); font-size:13px; }
+  .log { font-size:13px; max-height:220px; overflow:auto; }
+  .log div { padding:3px 0; border-bottom:1px dashed #f0f0f0; }
+  .log .t { color:var(--muted); font-size:11px; margin-right:6px; }
+  .mem { font-size:13px; }
+  .mem b { color:var(--blue); }
+  .answer h2 { font-size:18px; margin:14px 0 6px; }
+  .answer p { margin:6px 0; white-space:pre-wrap; }
+  .answer ul { margin:6px 0; padding-left:20px; }
+  .src { font-size:13px; }
+  .src li { margin:4px 0; word-break:break-all; }
+  .src a { color:var(--blue); text-decoration:none; }
+  .muted { color:var(--muted); font-size:13px; }
+  .err { color:#b91c1c; }
+  .pill { display:inline-block; font-size:12px; background:#eef4ff; color:var(--blue); border-radius:6px; padding:1px 8px; margin-right:6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>双 Agent 知乎深潜助手</h1>
+  <p class="sub">问一个问题，两个 Agent 协作深潜：一个负责挖资料，一个负责写答案。深潜 = 多轮检索，初稿暴露缺口就再挖一轮。</p>
+  <div style="margin-bottom:14px">
+    <span class="tag">赛道 · AI × 知识与探索</span>
+    <span class="tag">知乎黑客松 S3</span>
+    <span class="tag" id="statusTag">状态检测中…</span>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <input type="text" id="q" placeholder="输入你的问题，例如：新能源汽车冬天续航为什么打折？" maxlength="200">
+      <button id="go">开始深潜</button>
+    </div>
+    <div id="hot" style="margin-top:10px"><span class="muted">知乎热榜加载中…</span></div>
+  </div>
+
+  <div class="card agents">
+    <div class="agent explorer">
+      <h3>🔍 深潜搜索 · Explorer</h3>
+      <p>检索知乎回答与全网来源；按缺口补挖第二轮。</p>
+      <div class="muted" id="expState">待命中</div>
+    </div>
+    <div class="agent synth">
+      <h3>✍️ 综合撰写 · Synthesizer</h3>
+      <p>读共享记忆写初稿、标缺口，再写终稿。</p>
+      <div class="muted" id="synState">待命中</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin:0 0 6px">🧠 共享记忆 <span class="muted" style="font-weight:normal">（两个 Agent 共同读写，实时可见）</span></h3>
+    <div class="mem" id="memory">还没有运行。记忆会在深潜过程中实时出现：来源、缺口、轮次。</div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin:0 0 6px">📋 Agent 日志</h3>
+    <div class="log" id="log"><div class="muted">等待开始…</div></div>
+  </div>
+
+  <div class="card answer" id="answerCard" style="display:none">
+    <h3 style="margin:0">📖 深潜答案</h3>
+    <div id="answer"></div>
+    <h2>要点</h2>
+    <ul id="points"></ul>
+    <h2>反方观点</h2>
+    <ul id="opposing"></ul>
+    <h2>值得继续追问</h2>
+    <ul id="followups"></ul>
+    <div id="unverified"></div>
+    <h2>来源</h2>
+    <ol class="src" id="sources"></ol>
+    <p class="muted" id="meta"></p>
+  </div>
+
+  <p class="muted">局限说明：未登录知乎账号时，检索走公开渠道（DuckDuckGo 站内/全网 + 今日热榜公开聚合），能拿到知乎问题的标题、摘要与链接，但不是知乎官方全文接口。配置知乎开放平台 Access Secret（环境变量 ZHIHU_ACCESS_SECRET）后可接 zhihu-cli 原生检索。LLM 默认走 GEMINI_API_KEY 直连；未配置时用本机 gemini helper，回答会自动控制篇幅。</p>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const logEl = $('log'), memEl = $('memory');
+
+function linkify(text, sources) {
+  return String(text || '').replace(/\[(\d+)\]/g, (m, n) => {
+    const s = sources[Number(n) - 1];
+    return s ? `<a href="${s.url}" target="_blank" rel="noopener">[${n}]</a>` : m;
+  });
+}
+
+async function loadStatus() {
+  try {
+    const r = await fetch('/api/status');
+    const j = await r.json();
+    $('statusTag').textContent = 'LLM：' + (j.llmMode === 'rest' ? 'Gemini 直连' : j.llmMode === 'helper' ? '本地 helper' : '未配置') + ' · 检索：' + (j.zhihuCli ? 'zhihu-cli' : '公开渠道');
+  } catch { $('statusTag').textContent = '状态未知'; }
+}
+
+async function loadHot() {
+  try {
+    const r = await fetch('/api/hot');
+    const j = await r.json();
+    if (!j.items || !j.items.length) { $('hot').innerHTML = '<span class="muted">热榜暂不可用（' + (j.error || '无数据') + '），可直接输入问题。</span>'; return; }
+    $('hot').innerHTML = '<span class="muted">🔥 知乎热榜（' + j.source + '）— 点一个直接开挖：</span><br>' +
+      j.items.map((it) => `<span class="chip" data-q="${it.title.replace(/"/g, '&quot;')}">${it.title}${it.heat ? ' · ' + it.heat : ''}</span>`).join('');
+    document.querySelectorAll('#hot .chip').forEach((c) => c.onclick = () => { $('q').value = c.dataset.q; ask(); });
+  } catch { $('hot').innerHTML = '<span class="muted">热榜加载失败，可直接输入问题。</span>'; }
+}
+
+function renderMemory(m) {
+  memEl.innerHTML =
+    `<div>问题：<b>${m.question}</b></div>` +
+    `<div>检索轮次：<b>${m.rounds.length}</b>（${m.rounds.map((r) => '第' + r.round + '轮 ' + r.found + '条').join('，') || '—'}）· 来源总数：<b>${m.sources.length}</b> 条</div>` +
+    `<div>证据缺口：<b>${m.gaps.length}</b> 条 ${m.gaps.map((g) => '「' + g.text.slice(0, 28) + (g.resolved ? ' ✓已补挖' : '') + '」').join(' ')}</div>` +
+    `<div>观点：支持 ${m.viewpoints.pro.length} 条 / 反方 ${m.viewpoints.con.length} 条</div>`;
+}
+
+function ask() {
+  const q = $('q').value.trim();
+  if (!q) return;
+  $('go').disabled = true;
+  $('answerCard').style.display = 'none';
+  logEl.innerHTML = '';
+  memEl.textContent = '深潜进行中…';
+  $('expState').textContent = '检索中…';
+  $('synState').textContent = '等待记忆…';
+  const es = new EventSource('/api/ask?q=' + encodeURIComponent(q));
+  let sources = [];
+  es.onmessage = (e) => {
+    let ev;
+    try { ev = JSON.parse(e.data); } catch { return; }
+    if (ev.type === 'step') {
+      const d = document.createElement('div');
+      d.innerHTML = `<span class="t">${(ev.at || '').slice(11, 19)}</span><b>${ev.agent === 'explorer' ? '🔍 Explorer' : '✍️ Synthesizer'}</b> ${ev.text}`;
+      logEl.appendChild(d);
+      logEl.scrollTop = logEl.scrollHeight;
+      if (ev.agent === 'explorer') $('expState').textContent = ev.text;
+      if (ev.agent === 'synthesizer') $('synState').textContent = ev.text;
+    } else if (ev.type === 'memory') {
+      sources = ev.memory.sources || [];
+      renderMemory(ev.memory);
+    } else if (ev.type === 'done') {
+      es.close();
+      $('go').disabled = false;
+      sources = ev.memory.sources || [];
+      const a = ev.answer;
+      $('answerCard').style.display = 'block';
+      $('answer').innerHTML = '<p>' + linkify(a.answer, sources) + '</p>';
+      $('points').innerHTML = (a.key_points || []).map((p) => '<li>' + linkify(p, sources) + '</li>').join('');
+      $('opposing').innerHTML = (a.opposing || []).length ? a.opposing.map((p) => '<li>' + linkify(p, sources) + '</li>').join('') : '<li>资料中未出现明确反方观点。</li>';
+      $('followups').innerHTML = (a.followups || []).map((p) => '<li>' + p + '</li>').join('');
+      $('unverified').innerHTML = (a.unverified || []).length ? '<h2>仍未证实</h2><ul>' + a.unverified.map((p) => '<li>' + p + '</li>').join('') + '</ul>' : '';
+      $('sources').innerHTML = sources.map((s) => `<li><a href="${s.url}" target="_blank" rel="noopener">${s.title || s.url}</a> <span class="muted">（${s.origin}，第 ${s.round} 轮）</span><br><span class="muted">${s.snippet || ''}</span></li>`).join('');
+      $('meta').textContent = `用时 ${(ev.ms / 1000).toFixed(1)} 秒 · ${ev.memory.rounds.length} 轮检索 · ${sources.length} 条来源 · 运行记录 ${ev.runFile || '未落盘'}`;
+      $('expState').textContent = '完成';
+      $('synState').textContent = '完成';
+      renderMemory(ev.memory);
+    } else if (ev.type === 'error') {
+      es.close();
+      $('go').disabled = false;
+      const d = document.createElement('div');
+      d.className = 'err';
+      d.textContent = '出错：' + ev.message;
+      logEl.appendChild(d);
+      $('expState').textContent = '出错';
+      $('synState').textContent = '出错';
+    }
+  };
+  es.onerror = () => { $('go').disabled = false; };
+}
+
+$('go').onclick = ask;
+$('q').addEventListener('keydown', (e) => { if (e.key === 'Enter') ask(); });
+loadStatus();
+loadHot();
+</script>
+</body>
+</html>
