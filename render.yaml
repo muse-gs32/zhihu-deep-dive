@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: zhihu-deep-dive
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node serve.js
+    healthCheckPath: /api/status
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
